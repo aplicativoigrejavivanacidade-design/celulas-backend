@@ -1,0 +1,9 @@
+INTEGRAÇÃO FINANCEIRA 01 - CANDIDATO LOCAL, NÃO HOMOLOGADO
+Base: backend Organizações v0.4 e router de referência Financeiro v0.7.7.
+Arquivos completos: index.js, financeiro/router.js, financeiro/domain.js.
+Instalar apenas na branch organizacoes-v0.1-teste, após backup e validação do ambiente.
+FINANCEIRO_ATIVO deve permanecer desativado até verificar isolamento do banco de testes e autorização.
+Não executar SQL: este candidato usa as tabelas existentes. Não cria tabelas financeiras automaticamente.
+Frontend atual mantido. Login único; rota de login financeiro antigo removida.
+ATENÇÃO: permissões admin financeiras ainda globais; não utilizar com múltiplas organizações reais.
+Teste de sintaxe e quatro testes de domínio realizados; integração com banco e navegador pendente.

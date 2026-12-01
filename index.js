@@ -374,7 +374,15 @@ app.post("/login", async (req, res) => {
    GEOCODIFICAÇÃO
 ================================ */
 // Protege todas as rotas declaradas abaixo, exceto o login e o status públicos.
+// Integração financeira: desativada por padrão, somente ambiente autorizado.
+app.use('/financeiro', (req,res,next) => {
+  if (process.env.FINANCEIRO_ATIVO !== 'true') return res.status(404).json({erro:'Financeiro não ativado.'});
+  next();
+});
 app.use(exigirSessao);
+if (process.env.FINANCEIRO_ATIVO === 'true') {
+  app.use('/financeiro', require('./financeiro/router').criarFinanceiro(pool).router);
+}
 // Renovação autenticada, sujeita à mesma verificação de inatividade de 15 minutos.
 // Não cria sessão nova nem aceita token expirado.
 app.post("/sessao/continuar", (req, res) => {
