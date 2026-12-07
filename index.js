@@ -269,7 +269,7 @@ app.get("/", (req, res) => {
 app.get("/status", (req, res) => {
   res.json({
     ok: true,
-    sistema: "+Células Backend V36 | Organizações e Unidades v0.4 TESTE",
+    sistema: "+Células Backend V36 | Organizações v0.5 | Unidades v0.4 TESTE",
     status: "ONLINE"
   });
 });
@@ -1591,12 +1591,12 @@ function logoValido(v){return typeof v==='string' && v.length<=350000 && /^data:
 function cnpjValido(v){if(!v)return true;const n=v.replace(/\D/g,'');if(n.length!==14||/^(\d)\1+$/.test(n))return false;for(const k of [12,13]){let soma=0;for(let i=0;i<k;i++)soma+=Number(n[i])*(2+(k-1-i)%8);if(Number(n[k])!==(soma%11<2?0:11-soma%11))return false;}return true;}
 async function gravarInstitucional(req,res,tabela,campos,o,org,id){
  const c=await pool.connect();try{await c.query('BEGIN');await c.query("SELECT pg_advisory_xact_lock(830031)");
- if(!cnpjValido(o.cnpj))throw Error('CNPJ inválido.');if(o.cnpj){o.cnpj=o.cnpj.replace(/\D/g,'');for(const t of ['organizacoes','unidades']){const r=await c.query(`SELECT id FROM public.${t} WHERE regexp_replace(coalesce(cnpj,''),'[^0-9]','','g')=$1 AND ($2::integer IS NULL OR id<>$2)`,[o.cnpj,t===tabela?id:null]);if(r.rowCount)throw Error('CNPJ já cadastrado. Para unidade vinculada, deixe o CNPJ vazio.');}}
+ if(o.cnpj && !/^[\d.\/-]+$/.test(o.cnpj))throw Error('CNPJ inválido.');if(!cnpjValido(o.cnpj))throw Error('CNPJ inválido.');if(o.cnpj){o.cnpj=o.cnpj.replace(/\D/g,'');for(const t of ['organizacoes','unidades']){const r=await c.query(`SELECT id FROM public.${t} WHERE regexp_replace(coalesce(cnpj,''),'[^0-9]','','g')=$1 AND ($2::integer IS NULL OR id<>$2)`,[o.cnpj,t===tabela?id:null]);if(r.rowCount)throw Error('CNPJ já cadastrado. Para unidade vinculada, deixe o CNPJ vazio.');}}
  const cols=tabela==='unidades'?['organizacao_id',...campos]:campos;const vals=tabela==='unidades'?[org,...campos.map(k=>o[k])]:campos.map(k=>o[k]);let r;
  if(id){r=await c.query(`UPDATE public.${tabela} SET ${campos.map((k,i)=>k+'=$'+(i+1)).join(',')} WHERE id=$${campos.length+1}`+(tabela==='unidades'?` AND organizacao_id=$${campos.length+2}`:'')+' RETURNING *',[...campos.map(k=>o[k]),id,...(tabela==='unidades'?[org]:[])]);}else{r=await c.query(`INSERT INTO public.${tabela} (${cols.join(',')}) VALUES (${cols.map((_,i)=>'$'+(i+1)).join(',')}) RETURNING *`,vals);}
  if(!r.rowCount)throw Error('Registro não encontrado.');const row=r.rows[0];const oid=tabela==='organizacoes'?row.id:org,uid=tabela==='unidades'?row.id:null;const funcao=uid?'PASTOR DE GOVERNO':'PASTOR PRESIDENTE';
  if(Object.prototype.hasOwnProperty.call(req.body,'responsavel_id')){const mid=idPositivo(req.body.responsavel_id);if(mid){const m=await c.query('SELECT id FROM public.membros WHERE id=$1 AND organizacao_id=$2',[mid,oid]);if(!m.rowCount)throw Error('Membro não vinculado à organização.');}const a=await c.query('SELECT id,membro_id FROM public.responsaveis_institucionais WHERE organizacao_id=$1 AND unidade_id IS NOT DISTINCT FROM $2::integer AND funcao=$3 AND ativo',[oid,uid,funcao]);if(a.rows.length!==1||a.rows[0].membro_id!==mid){await c.query('UPDATE public.responsaveis_institucionais SET ativo=false,fim_em=CURRENT_DATE WHERE organizacao_id=$1 AND unidade_id IS NOT DISTINCT FROM $2::integer AND funcao=$3 AND ativo',[oid,uid,funcao]);if(mid)await c.query('INSERT INTO public.responsaveis_institucionais(organizacao_id,unidade_id,membro_id,funcao) VALUES($1,$2,$3,$4)',[oid,uid,mid,funcao]);}}
- await c.query('COMMIT');res.status(id?200:201).json({registro:row});}catch(e){await c.query('ROLLBACK');console.error(e.message);res.status(e.code?500:400).json({erro:e.code?'Não foi possível gravar o cadastro.':e.message});}finally{c.release();}}
+ await c.query('COMMIT');res.status(id?200:201).json({registro:row});}catch(e){await c.query('ROLLBACK');console.error(e.message);const erros={'23505':'Já existe um registro com a mesma identificação. Consulte o cadastro ou contate o administrador.','23503':'O cadastro possui um vínculo inválido. Confira os registros relacionados.','23502':'Um campo obrigatório não foi informado. Confira o cadastro.','23514':'Um valor informado não atende às regras do cadastro.','22P02':'Um campo contém um valor em formato inválido.','40001':'O cadastro foi alterado simultaneamente. Tente novamente.','40P01':'Operação concorrente. Tente novamente.','08006':'Conexão com o banco interrompida. Tente novamente.'};res.status(e.code?(e.code==='23505'?409:500):400).json({erro:e.code?(erros[e.code]||'Falha interna ao gravar. Contate o administrador.'):e.message});}finally{c.release();}}
 app.get('/admin/institucional/:org/responsaveis',exigirAdmin,async(req,res)=>{try{const org=idPositivo(req.params.org),uid=idPositivo(req.query.unidade);if(!org)return res.status(400).json({erro:'Organização inválida.'});const m=await pool.query('SELECT id,nome FROM public.membros WHERE organizacao_id=$1 ORDER BY nome',[org]);const h=await pool.query('SELECT r.*,m.nome FROM public.responsaveis_institucionais r JOIN public.membros m ON m.id=r.membro_id WHERE r.organizacao_id=$1 AND r.unidade_id IS NOT DISTINCT FROM $2::integer ORDER BY r.id DESC',[org,uid]);res.json({membros:m.rows,historico:h.rows});}catch(e){res.status(500).json({erro:'Falha ao consultar responsáveis.'});}});
 
 const ORG_CAMPOS = [
@@ -1605,6 +1605,15 @@ const ORG_CAMPOS = [
   'geolocalizacao','latitude','longitude','logotipo_url','site_url',
   'instagram_url','facebook_url','youtube_url','tiktok_url','whatsapp_link','links_adicionais'
 ];
+function telefoneInstitucionalValido(v){
+  const texto=String(v??'').trim();
+  if(!/^[\d() .-]+$/.test(texto))return false;
+  const n=texto.replace(/\D/g,'');
+  return /^[1-9][1-9](?:[2-5]\d{7}|9\d{8})$/.test(n);
+}
+function emailInstitucionalValido(v){return /^[^\s@<>]+@[^\s@<>.]+(?:\.[^\s@<>.]+)+$/.test(String(v??'').trim());}
+function formatarTelefoneInstitucional(v){const n=String(v).replace(/\D/g,'');return n.replace(/^(\d{2})(\d)/,'($1) $2').replace(/(\d)(\d{4})$/,'$1-$2');}
+
 function prepararOrganizacao(body) {
   const o = {};
   for (const campo of ORG_CAMPOS) {
@@ -1628,6 +1637,12 @@ function prepararOrganizacao(body) {
   for(const campo of ['razao_social','nome_fantasia','rua','numero','complemento','bairro','cidade','estado']) if(o[campo]!=null) o[campo]=String(o[campo]).toUpperCase();
   o.denominacao_unidade = normalizarTexto(o.denominacao_unidade || 'CÂMPUS');
   if (!o.nome) throw new Error('Informe o nome da organização.');
+  if (!telefoneInstitucionalValido(o.telefone)) throw new Error('Telefone inválido. Informe DDD e número fixo ou celular válido.');
+  if (o.whatsapp && !telefoneInstitucionalValido(o.whatsapp)) throw new Error('WhatsApp inválido. Confira o DDD e o número.');
+  if (!o.email) throw new Error('O campo E-mail é obrigatório.');
+  if (!emailInstitucionalValido(o.email)) throw new Error('E-mail inválido. Confira o endereço informado.');
+  o.telefone=formatarTelefoneInstitucional(o.telefone);
+  if(o.whatsapp)o.whatsapp=formatarTelefoneInstitucional(o.whatsapp);
   if (o.cnpj && !/^\d{14}$/.test(o.cnpj.replace(/\D/g, ''))) throw new Error('CNPJ deve ter 14 dígitos.');
   if (o.cep && !/^\d{8}$/.test(o.cep.replace(/\D/g, ''))) throw new Error('CEP deve ter 8 dígitos.');
   if (o.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(o.email)) throw new Error('E-mail inválido.');
@@ -1716,7 +1731,7 @@ async function iniciarServidor() {
     await criarAdmin();
 
     app.listen(PORT, () => {
-      console.log(`+Células Backend V36 | Organizações e Unidades v0.4 TESTE rodando na porta ${PORT}`);
+      console.log(`+Células Backend V36 | Organizações v0.5 | Unidades v0.4 TESTE rodando na porta ${PORT}`);
     });
   } catch (erro) {
     console.error("Erro ao iniciar servidor:", erro.message);
