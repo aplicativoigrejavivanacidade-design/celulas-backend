@@ -269,7 +269,7 @@ app.get("/", (req, res) => {
 app.get("/status", (req, res) => {
   res.json({
     ok: true,
-    sistema: "+Células Backend V36 | Organizações v0.5 | Unidades v0.4 TESTE",
+    sistema: "+Células Backend V36 | Organizações v0.5 | Unidades v0.5 TESTE",
     status: "ONLINE"
   });
 });
@@ -1698,6 +1698,13 @@ function prepararUnidade(body={}) {
   o.nome=normalizarTexto(o.nome);
   for(const campo of ['razao_social','nome_fantasia','rua','numero','complemento','bairro','cidade','estado']) if(o[campo]!=null) o[campo]=String(o[campo]).toUpperCase();
   if(!o.nome)throw Error('Informe o nome da unidade.');
+  if(!telefoneInstitucionalValido(o.telefone))throw Error('Telefone inválido. Informe DDD e número fixo ou celular válido.');
+  if(o.whatsapp&&!telefoneInstitucionalValido(o.whatsapp))throw Error('WhatsApp inválido. Confira o DDD e o número.');
+  if(!emailInstitucionalValido(o.email))throw Error('Informe um E-mail válido.');
+  for(const [campo,rotulo] of [['cep','CEP'],['rua','Rua'],['numero','Número'],['bairro','Bairro'],['cidade','Cidade'],['estado','Estado'],['geolocalizacao','Geolocalização']])if(!o[campo])throw Error('O campo '+rotulo+' é obrigatório.');
+  o.telefone=formatarTelefoneInstitucional(o.telefone);
+  if(o.whatsapp)o.whatsapp=formatarTelefoneInstitucional(o.whatsapp);
+
   if(o.cnpj&&!/^\d{14}$/.test(o.cnpj.replace(/\D/g,'')))throw Error('CNPJ deve ter 14 dígitos.');
   if(o.cep&&!/^\d{8}$/.test(o.cep.replace(/\D/g,'')))throw Error('CEP deve ter 8 dígitos.');
   if(o.email&&!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(o.email))throw Error('E-mail inválido.');
@@ -1731,7 +1738,7 @@ async function iniciarServidor() {
     await criarAdmin();
 
     app.listen(PORT, () => {
-      console.log(`+Células Backend V36 | Organizações v0.5 | Unidades v0.4 TESTE rodando na porta ${PORT}`);
+      console.log(`+Células Backend V36 | Organizações v0.5 | Unidades v0.5 TESTE rodando na porta ${PORT}`);
     });
   } catch (erro) {
     console.error("Erro ao iniciar servidor:", erro.message);
